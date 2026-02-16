@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>RETRO ARCADE</title>
+
+<style>
+body{
+    margin:0;
+    background:black;
+    color:#00ffff;
+    font-family:monospace;
+    text-align:center;
+}
+
+/* MENUS */
+#menu, #gameOverScreen{
+    position:absolute;
+    width:100%;
+    height:100%;
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    flex-direction:column;
+    background:black;
+    z-index:10;
+}
+
+h1{
+    font-size:40px;
+    text-shadow:0 0 10px #00ffff;
+}
+
+button{
+    padding:15px 30px;
+    font-size:18px;
+    margin-top:20px;
+    cursor:pointer;
+    background:black;
+    color:#00ffff;
+    border:2px solid #00ffff;
+}
+
+/* CANVAS */
+canvas{
+    background:black;
+    border:3px solid #00ffff;
+    display:none;
+    margin:auto;
+    image-rendering: pixelated;
+}
+
+/* HUD */
+#scoreboard{
+    position:absolute;
+    top:10px;
+    left:10px;
+    font-size:16px;
+}
+
+/* CONTROLES */
+#controls{
+    position:absolute;
+    top:10px;
+    right:10px;
+    font-size:12px;
+}
+
+/* PAUSA */
+#pauseOverlay{
+    position:absolute;
+    width:100%;
+    height:100%;
+    display:none;
+    justify-content:center;
+    align-items:center;
+    flex-direction:column;
+    font-size:60px;
+    background:rgba(0,0,0,0.85);
+    color:#00ffff;
+    text-shadow:0 0 20px #00ffff;
+    z-index:5;
+}
+#pauseOverlay small{
+    font-size:18px;
+    margin-top:20px;
+    opacity:0.8;
+}
+</style>
+</head>
+
+<body>
+
+<div id="menu">
+    <h1>RETRO ARCADE</h1>
+    <p>Usa ← → para esquivar</p>
+    <button onclick="startGame()">START</button>
+</div>
+
+<div id="gameOverScreen" style="display:none;">
+    <h1>GAME OVER</h1>
+    <p id="finalScore"></p>
+    <button onclick="restartGame()">RETRY</button>
+</div>
+
+<div id="pauseOverlay">
+    PAUSE
+    <small>P PARA CONTINUAR</small>
+</div>
+
+<div id="scoreboard">
+    SCORE: <span id="score">0</span><br>
+    HIGH: <span id="highScore">0</span>
+</div>
+
+<div id="controls">
+    VOL <input type="range" id="volumeControl" min="0" max="1" step="0.1" value="1"><br>
+    <button onclick="toggleMute()">MUTE</button>
+    <button onclick="togglePause()" id="pauseBtn">PAUSE</button>
+</div>
+
+<canvas id="gameCanvas" width="400" height="600"></canvas>
+
+<script>
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+
+// AUDIO
+let music = new Audio("https://cdn.pixabay.com/download/audio/2022/03/15/audio_c8c8a73467.mp3?filename=8-bit-arcade-110622.mp3");
+music.loop = true;
+
+// VARIABLES BASE
+let player, enemies, score, speed, spawnTimer, gameRunning;
+let highScore = localStorage.getItem("highscore") || 0;
+
+// CONTROL
+let volume = 1;
+let isMuted = false;
+let isPaused = false;
+
+document.getElementById("highScore").textContent = highScore;
+
+// CONTROL VOLUMEN
+document.getElementById("volumeControl").addEventListener("input", e=>{
+    volume = e.target.value;
+    if(!isMuted) music.volume = volume;
+});
+
+// MUTE
+function toggleMute(){
+    isMuted = !isMuted;
+    music.volume = isMuted ? 0 : volume;
+}
+
+// PAUSA
+function togglePause(){
+    if(!gameRunning) return;
+
+    isPaused = !isPaused;
+
+    if(isPaused){
+        document.getElementById("pauseOverlay").style.display="flex";
+        document.getElementById("pauseBtn").textContent="PLAY";
+    }else{
+        document.getElementById("pauseOverlay").style.display="none";
+        document.getElementById("pauseBtn").textContent="PAUSE";
+        update();
+    }
+}
+
+// START
+function startGame(){
+    document.getElementById("menu").style.display="none";
+    document.getElementById("gameOverScreen").style.display="none";
+    canvas.style.display="block";
+
+    player = {x:180,y:550,w:40,h:40};
+    enemies = [];
+    score = 0;
+    speed = 2;
+    spawnTimer = 0;
+    gameRunning = true;
+    isPaused = false;
+
+    music.volume = isMuted ? 0 : volume;
+    music.play();
+
+    update();
+}
+
+function restartGame(){
+    startGame();
+}
+
+// GAME OVER
+function endGame(){
+    gameRunning = false;
+    canvas.style.display="none";
+    document.getElementById("gameOverScreen").style.display="flex";
+    document.getElementById("finalScore").textContent="SCORE: "+score;
+
+    music.pause();
+    music.currentTime = 0;
+
+    if(score > highScore){
+        highScore = score;
+        localStorage.setItem("highscore", highScore);
+        document.getElementById("highScore").textContent = highScore;
+    }
+}
+
+// SPAWN
+function spawnEnemy(){
+    let size=40;
+    let x=Math.random()*(canvas.width-size);
+    enemies.push({x:x,y:-40,w:size,h:size});
+}
+
+// CONTROLES TECLADO
+document.addEventListener("keydown", e=>{
+
+    // TECLA P PARA PAUSAR / CONTINUAR
+    if(e.key === "p" || e.key === "P"){
+        togglePause();
+        return;
+    }
+
+    if(!gameRunning || isPaused) return;
+
+    if(e.key==="ArrowLeft") player.x-=25;
+    if(e.key==="ArrowRight") player.x+=25;
+
+    if(player.x<0) player.x=0;
+    if(player.x+player.w>canvas.width) player.x=canvas.width-player.w;
+});
+
+// COLISION
+function collision(a,b){
+    return(
+        a.x < b.x + b.w &&
+        a.x + a.w > b.x &&
+        a.y < b.y + b.h &&
+        a.y + a.h > b.y
+    );
+}
+
+// LOOP
+function update(){
+    if(!gameRunning || isPaused) return;
+
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+
+    // jugador
+    ctx.fillStyle="#00ffff";
+    ctx.fillRect(player.x,player.y,player.w,player.h);
+
+    // spawn controlado
+    spawnTimer++;
+    if(spawnTimer>50){
+        spawnEnemy();
+        spawnTimer=0;
+    }
+
+    // enemigos
+    for(let i=0;i<enemies.length;i++){
+        let e=enemies[i];
+        e.y+=speed;
+
+        ctx.fillStyle="#ff0040";
+        ctx.fillRect(e.x,e.y,e.w,e.h);
+
+        if(collision(player,e)){
+            endGame();
+            return;
+        }
+
+        if(e.y>canvas.height){
+            enemies.splice(i,1);
+            i--;
+            score++;
+            document.getElementById("score").textContent=score;
+
+            if(score%10===0){
+                speed+=0.5;
+            }
+        }
+    }
+
+    requestAnimationFrame(update);
+}
+</script>
+
+</body>
+</html>
